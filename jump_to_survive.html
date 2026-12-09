@@ -1,0 +1,962 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Jump to Survive — 2D Arcade Runner</title>
+  <style>
+    /* ==========================================================================
+       1. RESET & ARCADE THEME TOKENS
+       ========================================================================== */
+    :root {
+      --bg-deep: #0b0e17;
+      --bg-panel: #13192b;
+      --accent-cyan: #00f5d4;
+      --accent-amber: #ffbe0b;
+      --accent-coral: #ff006e;
+      --accent-purple: #8338ec;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --border-glow: rgba(0, 245, 212, 0.35);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+
+    body {
+      background-color: var(--bg-deep);
+      color: var(--text-main);
+      font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+      overflow-x: hidden;
+    }
+
+    /* ==========================================================================
+       2. LAYOUT CONTAINER & HEADER
+       ========================================================================== */
+    .arcade-shell {
+      width: 100%;
+      max-width: 920px;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    .top-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.75rem;
+      background: var(--bg-panel);
+      border: 2px solid #1e293b;
+      border-radius: 14px;
+      padding: 0.85rem 1.25rem;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+    }
+
+    .brand-badge {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, var(--accent-cyan), var(--accent-purple));
+      display: grid;
+      place-items: center;
+      font-weight: 900;
+      color: #0b0e17;
+      font-size: 1.1rem;
+      box-shadow: 0 0 14px var(--border-glow);
+    }
+
+    .brand h1 {
+      font-size: clamp(1.1rem, 2.5vw, 1.45rem);
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      background: linear-gradient(90deg, #ffffff, var(--accent-cyan));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .hud-stats {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+
+    .stat-pill {
+      background: rgba(11, 14, 23, 0.85);
+      border: 1px solid #26324d;
+      border-radius: 10px;
+      padding: 0.4rem 0.85rem;
+      display: flex;
+      flex-direction: column;
+      min-width: 96px;
+    }
+
+    .stat-label {
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      font-weight: 700;
+    }
+
+    .stat-value {
+      font-family: 'Courier New', Courier, monospace;
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: var(--text-main);
+    }
+
+    .stat-value.highlight-cyan {
+      color: var(--accent-cyan);
+    }
+
+    .stat-value.highlight-amber {
+      color: var(--accent-amber);
+    }
+
+    /* ==========================================================================
+       3. RESPONSIVE CANVAS STAGE & OVERLAYS
+       ========================================================================== */
+    .stage-wrapper {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 7;
+      min-height: 260px;
+      max-height: 440px;
+      background: #0f1526;
+      border-radius: 16px;
+      border: 2px solid #24314d;
+      overflow: hidden;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.6), inset 0 0 40px rgba(0, 245, 212, 0.04);
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+    }
+
+    /* Speed-Up Banner Flash */
+    .speed-toast {
+      position: absolute;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-16px);
+      background: linear-gradient(90deg, var(--accent-amber), #ff6b00);
+      color: #0b0e17;
+      font-weight: 900;
+      font-size: 0.85rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 0.4rem 1rem;
+      border-radius: 999px;
+      box-shadow: 0 6px 20px rgba(255, 190, 11, 0.45);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+      z-index: 5;
+    }
+
+    .speed-toast.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Start & Game Over Modal Overlay */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(11, 14, 23, 0.82);
+      backdrop-filter: blur(5px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 1.5rem;
+      z-index: 10;
+      transition: opacity 0.2s ease;
+    }
+
+    .overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .overlay-title {
+      font-size: clamp(1.6rem, 4vw, 2.4rem);
+      font-weight: 900;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      margin-bottom: 0.4rem;
+    }
+
+    .overlay-title.gameover {
+      color: var(--accent-coral);
+      text-shadow: 0 0 22px rgba(255, 0, 110, 0.55);
+    }
+
+    .overlay-title.ready {
+      color: var(--accent-cyan);
+      text-shadow: 0 0 22px rgba(0, 245, 212, 0.45);
+    }
+
+    .overlay-subtitle {
+      color: var(--text-muted);
+      font-size: 0.95rem;
+      max-width: 440px;
+      margin-bottom: 1.25rem;
+      line-height: 1.45;
+    }
+
+    .score-summary {
+      display: flex;
+      gap: 1.25rem;
+      margin-bottom: 1.35rem;
+      background: rgba(19, 25, 43, 0.95);
+      border: 1px solid #2b3958;
+      border-radius: 12px;
+      padding: 0.75rem 1.4rem;
+    }
+
+    .summary-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .summary-item span:first-child {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+    }
+
+    .summary-item span:last-child {
+      font-family: 'Courier New', Courier, monospace;
+      font-size: 1.4rem;
+      font-weight: 900;
+      color: var(--accent-amber);
+    }
+
+    /* ==========================================================================
+       4. BUTTONS & BOTTOM CONTROLS BAR (OUTSIDE CANVAS)
+       ========================================================================== */
+    .arcade-btn {
+      background: linear-gradient(135deg, var(--accent-cyan), #00bbf9);
+      color: #070b14;
+      border: none;
+      border-radius: 12px;
+      padding: 0.85rem 2rem;
+      font-size: 1rem;
+      font-weight: 900;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      cursor: pointer;
+      box-shadow: 0 6px 0 #007799, 0 12px 24px rgba(0, 245, 212, 0.35);
+      transition: transform 0.1s ease, box-shadow 0.1s ease, filter 0.15s ease;
+    }
+
+    .arcade-btn:hover {
+      filter: brightness(1.08);
+    }
+
+    .arcade-btn:active {
+      transform: translateY(4px);
+      box-shadow: 0 2px 0 #007799, 0 6px 12px rgba(0, 245, 212, 0.25);
+    }
+
+    .controls-footer {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.75rem;
+      background: var(--bg-panel);
+      border: 2px solid #1e293b;
+      border-radius: 14px;
+      padding: 0.75rem 1.25rem;
+    }
+
+    .key-hints {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.85rem;
+      font-size: 0.85rem;
+      color: var(--text-muted);
+    }
+
+    .kbd {
+      display: inline-block;
+      background: #0b0e17;
+      border: 1px solid #334155;
+      border-bottom-width: 3px;
+      border-radius: 6px;
+      padding: 0.15rem 0.55rem;
+      font-family: monospace;
+      font-weight: 700;
+      color: var(--text-main);
+      font-size: 0.8rem;
+    }
+
+    .mobile-jump-btn {
+      background: linear-gradient(135deg, var(--accent-purple), var(--accent-coral));
+      color: #ffffff;
+      border: none;
+      border-radius: 10px;
+      padding: 0.65rem 1.4rem;
+      font-weight: 800;
+      font-size: 0.9rem;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      cursor: pointer;
+      box-shadow: 0 4px 0 #561d9e;
+    }
+
+    .mobile-jump-btn:active {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 #561d9e;
+    }
+  </style>
+</head>
+<body>
+
+  <main class="arcade-shell">
+    <!-- Top HUD Bar -->
+    <header class="top-bar">
+      <div class="brand">
+        <div class="brand-badge">J2S</div>
+        <h1>Jump to Survive</h1>
+      </div>
+
+      <div class="hud-stats">
+        <div class="stat-pill">
+          <span class="stat-label">Speed</span>
+          <span class="stat-value highlight-amber" id="hudSpeed">6.0x</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">Score</span>
+          <span class="stat-value highlight-cyan" id="hudScore">00000</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">High Score</span>
+          <span class="stat-value" id="hudHighScore">00000</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Game Stage Container -->
+    <section class="stage-wrapper" id="stageWrapper">
+      <div class="speed-toast" id="speedToast">SPEED UP! +0.5</div>
+      <canvas id="gameCanvas"></canvas>
+
+      <!-- Start / Game Over Overlay -->
+      <div class="overlay" id="gameOverlay">
+        <h2 class="overlay-title ready" id="overlayTitle">Jump to Survive</h2>
+        <p class="overlay-subtitle" id="overlaySubtitle">
+          Leap over incoming geometric hazards. Every <strong>100 points</strong> boosts obstacle speed by <strong>+0.5</strong>.
+        </p>
+
+        <div class="score-summary" id="scoreSummary" style="display: none;">
+          <div class="summary-item">
+            <span>Final Score</span>
+            <span id="finalScoreText">0</span>
+          </div>
+          <div class="summary-item">
+            <span>Best Score</span>
+            <span id="bestScoreText">0</span>
+          </div>
+        </div>
+
+        <button class="arcade-btn" id="actionBtn" type="button">Start Run</button>
+      </div>
+    </section>
+
+    <!-- External Controls Footer -->
+    <footer class="controls-footer">
+      <div class="key-hints">
+        <span><span class="kbd">SPACE</span> or <span class="kbd">↑</span> Jump / Restart</span>
+        <span>•</span>
+        <span>Tap Canvas or Button on Touch</span>
+      </div>
+      <button class="mobile-jump-btn" id="jumpControlBtn" type="button">Jump ↑</button>
+    </footer>
+  </main>
+
+  <script>
+    /**
+     * ==========================================================================
+     * JUMP TO SURVIVE — 2D ENDLESS RUNNER ENGINE
+     * Architecture:
+     *  - Responsive HTML5 Canvas with DPI scaling & resize handling
+     *  - Fixed-step deterministic physics (gravity, jump velocity, squash/stretch)
+     *  - Strict AABB Bounding-Box collision detection (x, y, width, height)
+     *  - Dynamic speed scaling: obstacleSpeed += 0.5 every 100 points
+     * ==========================================================================
+     */
+    (function () {
+      'use strict';
+
+      // --- DOM References ---
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d');
+      const stageWrapper = document.getElementById('stageWrapper');
+
+      const hudScore = document.getElementById('hudScore');
+      const hudHighScore = document.getElementById('hudHighScore');
+      const hudSpeed = document.getElementById('hudSpeed');
+      const speedToast = document.getElementById('speedToast');
+
+      const gameOverlay = document.getElementById('gameOverlay');
+      const overlayTitle = document.getElementById('overlayTitle');
+      const overlaySubtitle = document.getElementById('overlaySubtitle');
+      const scoreSummary = document.getElementById('scoreSummary');
+      const finalScoreText = document.getElementById('finalScoreText');
+      const bestScoreText = document.getElementById('bestScoreText');
+      const actionBtn = document.getElementById('actionBtn');
+      const jumpControlBtn = document.getElementById('jumpControlBtn');
+
+      // --- Physics & Scaling Constants ---
+      const GRAVITY = 0.72;              // Downward acceleration per frame
+      const JUMP_VELOCITY = -14.2;       // Initial upward impulse velocity
+      const INITIAL_OBSTACLE_SPEED = 6.0;// Starting horizontal scroll speed
+      const SPEED_INCREMENT = 0.5;       // Speed boost every 100 points
+      const POINTS_PER_MILESTONE = 100;  // Score interval for difficulty scaling
+      const STORAGE_KEY = 'j2s_high_score_v1';
+
+      // --- Game State Variables ---
+      let canvasWidth = 900;
+      let canvasHeight = 380;
+      let groundY = 315;
+
+      let gameState = 'IDLE'; // 'IDLE' | 'PLAYING' | 'GAMEOVER'
+      let score = 0;
+      let highScore = 0;
+      let lastMilestone = 0;
+      let obstacleSpeed = INITIAL_OBSTACLE_SPEED;
+      let groundOffset = 0;
+      let frameCount = 0;
+      let spawnCooldown = 0;
+      let toastTimeout = null;
+      let animationFrameId = null;
+
+      // Background parallax stars/grid nodes
+      let stars = [];
+
+      // --- Player Entity (with AABB & Squash-and-Stretch) ---
+      const player = {
+        x: 95,
+        y: 0,
+        width: 38,
+        height: 44,
+        velocityY: 0,
+        isGrounded: true,
+        scaleX: 1,
+        scaleY: 1,
+        runCycle: 0
+      };
+
+      // --- Active Obstacles & Particle FX ---
+      let obstacles = [];
+      let particles = [];
+
+      /**
+       * Safely loads High Score from localStorage
+       */
+      function loadHighScore() {
+        try {
+          const saved = localStorage.getItem(STORAGE_KEY);
+          highScore = saved ? parseInt(saved, 10) || 0 : 0;
+        } catch (err) {
+          highScore = 0;
+        }
+        hudHighScore.textContent = String(highScore).padStart(5, '0');
+      }
+
+      /**
+       * Safely persists High Score to localStorage
+       */
+      function saveHighScore(newScore) {
+        if (newScore > highScore) {
+          highScore = newScore;
+          hudHighScore.textContent = String(highScore).padStart(5, '0');
+          try {
+            localStorage.setItem(STORAGE_KEY, String(highScore));
+          } catch (err) {
+            // Ignore storage quota/privacy errors in restricted iframes
+          }
+        }
+      }
+
+      /**
+       * Resizes canvas dynamically to fit its responsive container without stretching
+       */
+      function resizeCanvas() {
+        const rect = stageWrapper.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        canvasWidth = Math.max(320, Math.floor(rect.width));
+        canvasHeight = Math.max(220, Math.floor(rect.height));
+
+        canvas.width = canvasWidth * dpr;
+        canvas.height = canvasHeight * dpr;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        groundY = Math.floor(canvasHeight * 0.82);
+
+        // Keep player anchored cleanly to ground if grounded or during resize
+        if (player.isGrounded || player.y + player.height > groundY) {
+          player.y = groundY - player.height;
+          player.velocityY = 0;
+          player.isGrounded = true;
+        }
+
+        // Re-populate ambient stars across new dimensions
+        initParallaxStars();
+
+        if (gameState !== 'PLAYING') {
+          renderScene();
+        }
+      }
+
+      /**
+       * Generates subtle background parallax stars
+       */
+      function initParallaxStars() {
+        stars = [];
+        const count = Math.floor(canvasWidth / 28);
+        for (let i = 0; i < count; i++) {
+          stars.push({
+            x: Math.random() * canvasWidth,
+            y: Math.random() * (groundY - 40),
+            size: Math.random() * 2 + 1,
+            speedFactor: Math.random() * 0.25 + 0.08,
+            alpha: Math.random() * 0.6 + 0.2
+          });
+        }
+      }
+
+      /**
+       * Triggers brief visual HUD notification when obstacleSpeed increments
+       */
+      function showSpeedUpBanner() {
+        speedToast.textContent = `SPEED UP! (${obstacleSpeed.toFixed(1)}x)`;
+        speedToast.classList.add('visible');
+        if (toastTimeout) clearTimeout(toastTimeout);
+        toastTimeout = setTimeout(() => {
+          speedToast.classList.remove('visible');
+        }, 1400);
+      }
+
+      /**
+       * Spawns dust/spark particles for jumps and landings
+       */
+      function spawnParticles(x, y, color, count) {
+        for (let i = 0; i < count; i++) {
+          particles.push({
+            x,
+            y,
+            vx: (Math.random() - 0.65) * 4.5,
+            vy: (Math.random() - 1.1) * 3.5,
+            size: Math.random() * 4 + 2,
+            life: 1.0,
+            color
+          });
+        }
+      }
+
+      /**
+       * Resets all game entities and starts a fresh run
+       */
+      function startGame() {
+        gameState = 'PLAYING';
+        score = 0;
+        lastMilestone = 0;
+        obstacleSpeed = INITIAL_OBSTACLE_SPEED;
+        obstacles = [];
+        particles = [];
+        spawnCooldown = 45;
+        frameCount = 0;
+
+        player.y = groundY - player.height;
+        player.velocityY = 0;
+        player.isGrounded = true;
+        player.scaleX = 1;
+        player.scaleY = 1;
+
+        hudScore.textContent = '00000';
+        hudSpeed.textContent = `${obstacleSpeed.toFixed(1)}x`;
+        speedToast.classList.remove('visible');
+        gameOverlay.classList.add('hidden');
+
+        if (!animationFrameId) {
+          gameLoop();
+        }
+      }
+
+      /**
+       * Executes player jump impulse if grounded
+       */
+      function triggerJump() {
+        if (gameState === 'IDLE' || gameState === 'GAMEOVER') {
+          startGame();
+          return;
+        }
+
+        if (gameState === 'PLAYING' && player.isGrounded) {
+          player.velocityY = JUMP_VELOCITY;
+          player.isGrounded = false;
+          // Stretch vertically on launch
+          player.scaleX = 0.78;
+          player.scaleY = 1.26;
+          spawnParticles(player.x + player.width * 0.4, groundY, '#00f5d4', 7);
+        }
+      }
+
+      /**
+       * Creates varied geometric/crate obstacles with strict AABB properties
+       */
+      function spawnObstacle() {
+        const types = [
+          // Standard Cyber Crate
+          { type: 'crate', width: 34, height: 42, color: '#ff006e', accent: '#ffbe0b' },
+          // Tall Monolith Pillar
+          { type: 'pillar', width: 28, height: 60, color: '#8338ec', accent: '#00f5d4' },
+          // Wide Double-Block Barrier
+          { type: 'wide', width: 54, height: 34, color: '#fb5607', accent: '#ffbe0b' },
+          // Geometric Spike Cluster
+          { type: 'spike', width: 42, height: 40, color: '#ff006e', accent: '#ffffff' }
+        ];
+
+        const template = types[Math.floor(Math.random() * types.length)];
+        obstacles.push({
+          type: template.type,
+          x: canvasWidth + 20,
+          y: groundY - template.height,
+          width: template.width,
+          height: template.height,
+          color: template.color,
+          accent: template.accent
+        });
+
+        // Dynamic gap spacing scaled to current obstacleSpeed so every jump remains fair
+        const minGapFrames = Math.max(46, Math.floor(340 / obstacleSpeed));
+        const randomExtra = Math.floor(Math.random() * 42);
+        spawnCooldown = minGapFrames + randomExtra;
+      }
+
+      /**
+       * Strict Axis-Aligned Bounding-Box (AABB) Collision Check
+       * Uses exact (x, y, width, height) coordinates of player and obstacle.
+       */
+      function checkAABBCollision(boxA, boxB) {
+        return (
+          boxA.x < boxB.x + boxB.width &&
+          boxA.x + boxA.width > boxB.x &&
+          boxA.y < boxB.y + boxB.height &&
+          boxA.y + boxA.height > boxB.y
+        );
+      }
+
+      /**
+       * Transitions game into GAMEOVER state and reveals modal summary
+       */
+      function triggerGameOver() {
+        gameState = 'GAMEOVER';
+        const finalScore = Math.floor(score);
+        saveHighScore(finalScore);
+
+        spawnParticles(
+          player.x + player.width / 2,
+          player.y + player.height / 2,
+          '#ff006e',
+          18
+        );
+
+        overlayTitle.textContent = 'Game Over';
+        overlayTitle.className = 'overlay-title gameover';
+        overlaySubtitle.textContent = `You reached ${obstacleSpeed.toFixed(1)}x speed before colliding!`;
+        finalScoreText.textContent = finalScore;
+        bestScoreText.textContent = highScore;
+        scoreSummary.style.display = 'flex';
+        actionBtn.textContent = 'Restart Run';
+        gameOverlay.classList.remove('hidden');
+      }
+
+      /**
+       * Updates physics, score, difficulty scaling, and collisions
+       */
+      function updateSimulation() {
+        frameCount++;
+
+        // 1. Update continuous real-time score
+        score += 0.18 + (obstacleSpeed - INITIAL_OBSTACLE_SPEED) * 0.04;
+        const displayScore = Math.floor(score);
+        hudScore.textContent = String(displayScore).padStart(5, '0');
+
+        // 2. Difficulty Scaling: Increment obstacleSpeed += 0.5 every 100 points
+        const currentMilestone = Math.floor(displayScore / POINTS_PER_MILESTONE);
+        if (currentMilestone > lastMilestone) {
+          lastMilestone = currentMilestone;
+          obstacleSpeed = Number((obstacleSpeed + SPEED_INCREMENT).toFixed(1));
+          hudSpeed.textContent = `${obstacleSpeed.toFixed(1)}x`;
+          showSpeedUpBanner();
+        }
+
+        // 3. Scroll Ground & Parallax Stars
+        groundOffset = (groundOffset + obstacleSpeed) % 48;
+        for (const star of stars) {
+          star.x -= obstacleSpeed * star.speedFactor;
+          if (star.x < 0) star.x = canvasWidth;
+        }
+
+        // 4. Player Jump Physics (Gravity & Velocity)
+        if (!player.isGrounded) {
+          player.velocityY += GRAVITY;
+          player.y += player.velocityY;
+
+          // Recover squash-and-stretch smoothly mid-air
+          player.scaleX += (1 - player.scaleX) * 0.15;
+          player.scaleY += (1 - player.scaleY) * 0.15;
+
+          // Ground landing check
+          if (player.y + player.height >= groundY) {
+            player.y = groundY - player.height;
+            player.velocityY = 0;
+            player.isGrounded = true;
+            // Squash slightly on impact
+            player.scaleX = 1.24;
+            player.scaleY = 0.78;
+            spawnParticles(player.x + player.width * 0.5, groundY, '#94a3b8', 5);
+          }
+        } else {
+          // Return squash-and-stretch to neutral while running
+          player.scaleX += (1 - player.scaleX) * 0.22;
+          player.scaleY += (1 - player.scaleY) * 0.22;
+          player.runCycle += 0.24;
+        }
+
+        // 5. Obstacle Spawning & Movement
+        spawnCooldown--;
+        if (spawnCooldown <= 0) {
+          spawnObstacle();
+        }
+
+        for (let i = obstacles.length - 1; i >= 0; i--) {
+          const obs = obstacles[i];
+          obs.x -= obstacleSpeed;
+
+          // Strict AABB Collision Check
+          if (checkAABBCollision(player, obs)) {
+            triggerGameOver();
+            break;
+          }
+
+          // Remove off-screen obstacles
+          if (obs.x + obs.width < -30) {
+            obstacles.splice(i, 1);
+          }
+        }
+
+        // 6. Update Particles
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.x += p.vx;
+          p.y += p.vy;
+          p.vy += 0.18;
+          p.life -= 0.045;
+          if (p.life <= 0) {
+            particles.splice(i, 1);
+          }
+        }
+      }
+
+      /**
+       * Renders background, track, obstacles, player character, and particles
+       */
+      function renderScene() {
+        // Clear Sky Gradient
+        const skyGrad = ctx.createLinearGradient(0, 0, 0, groundY);
+        skyGrad.addColorStop(0, '#090d16');
+        skyGrad.addColorStop(1, '#141d33');
+        ctx.fillStyle = skyGrad;
+        ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+
+        // Draw Parallax Stars
+        for (const star of stars) {
+          ctx.fillStyle = `rgba(248, 250, 252, ${star.alpha})`;
+          ctx.fillRect(star.x, star.y, star.size, star.size);
+        }
+
+        // Subtle Horizon Grid Lines
+        ctx.strokeStyle = 'rgba(0, 245, 212, 0.06)';
+        ctx.lineWidth = 1;
+        for (let y = groundY - 40; y > 20; y -= 45) {
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(canvasWidth, y);
+          ctx.stroke();
+        }
+
+        // Draw Ground Track Base
+        ctx.fillStyle = '#0d1322';
+        ctx.fillRect(0, groundY, canvasWidth, canvasHeight - groundY);
+
+        // Glowing Top Track Rail
+        ctx.fillStyle = '#00f5d4';
+        ctx.fillRect(0, groundY, canvasWidth, 4);
+
+        // Scrolling Track Chevrons / Ticks
+        ctx.fillStyle = '#1e293b';
+        for (let x = -groundOffset; x < canvasWidth; x += 48) {
+          ctx.fillRect(x, groundY + 12, 24, 6);
+          ctx.fillRect(x + 12, groundY + 26, 16, 4);
+        }
+
+        // Draw Obstacles (Matching their exact AABB x, y, width, height)
+        for (const obs of obstacles) {
+          ctx.save();
+          if (obs.type === 'spike') {
+            // Twin Geometric Spikes inscribed inside exact AABB
+            ctx.fillStyle = obs.color;
+            const halfW = obs.width / 2;
+            ctx.beginPath();
+            ctx.moveTo(obs.x, obs.y + obs.height);
+            ctx.lineTo(obs.x + halfW * 0.5, obs.y);
+            ctx.lineTo(obs.x + halfW, obs.y + obs.height);
+            ctx.moveTo(obs.x + halfW, obs.y + obs.height);
+            ctx.lineTo(obs.x + halfW * 1.5, obs.y);
+            ctx.lineTo(obs.x + obs.width, obs.y + obs.height);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.strokeStyle = obs.accent;
+            ctx.lineWidth = 2;
+            ctx.stroke();
+          } else {
+            // High-Contrast Crate / Pillar Block
+            ctx.fillStyle = obs.color;
+            ctx.fillRect(obs.x, obs.y, obs.width, obs.height);
+
+            // Inner hazard diagonal / border detail
+            ctx.strokeStyle = obs.accent;
+            ctx.lineWidth = 2.5;
+            ctx.strokeRect(obs.x + 2, obs.y + 2, obs.width - 4, obs.height - 4);
+
+            ctx.beginPath();
+            ctx.moveTo(obs.x + 4, obs.y + 4);
+            ctx.lineTo(obs.x + obs.width - 4, obs.y + obs.height - 4);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // Draw Player Character (Anchored at bottom-center for clean squash/stretch)
+        ctx.save();
+        const pivotX = player.x + player.width / 2;
+        const pivotY = player.y + player.height;
+        ctx.translate(pivotX, pivotY);
+        ctx.scale(player.scaleX, player.scaleY);
+
+        const drawX = -player.width / 2;
+        const drawY = -player.height;
+
+        // Runner Body
+        ctx.fillStyle = '#00f5d4';
+        ctx.beginPath();
+        ctx.roundRect(drawX, drawY, player.width, player.height - 6, 8);
+        ctx.fill();
+
+        // Visor / Eye Band
+        ctx.fillStyle = '#0b0e17';
+        ctx.fillRect(drawX + player.width * 0.42, drawY + 9, player.width * 0.5, 9);
+
+        // Glowing Visor Core
+        ctx.fillStyle = '#ffbe0b';
+        ctx.fillRect(drawX + player.width * 0.65, drawY + 11, 7, 5);
+
+        // Animated Runner Feet
+        ctx.fillStyle = '#ffffff';
+        const stride = player.isGrounded ? Math.sin(player.runCycle) * 5 : 3;
+        ctx.fillRect(drawX + 6 + stride, -6, 9, 6);
+        ctx.fillRect(drawX + player.width - 15 - stride, -6, 9, 6);
+
+        ctx.restore();
+
+        // Draw Particles
+        for (const p of particles) {
+          ctx.globalAlpha = Math.max(0, p.life);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(p.x, p.y, p.size, p.size);
+        }
+        ctx.globalAlpha = 1.0;
+      }
+
+      /**
+       * Main RequestAnimationFrame Loop
+       */
+      function gameLoop() {
+        if (gameState === 'PLAYING') {
+          updateSimulation();
+        }
+        renderScene();
+        animationFrameId = requestAnimationFrame(gameLoop);
+      }
+
+      // --- Input Event Listeners (Keyboard, Mouse, Touch) ---
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space' || e.code === 'ArrowUp') {
+          e.preventDefault();
+          triggerJump();
+        }
+      });
+
+      canvas.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        triggerJump();
+      });
+
+      jumpControlBtn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        triggerJump();
+      });
+
+      actionBtn.addEventListener('click', () => {
+        startGame();
+      });
+
+      window.addEventListener('resize', resizeCanvas);
+
+      // --- Boot Sequence on Window Load ---
+      window.onload = function () {
+        loadHighScore();
+        resizeCanvas();
+        gameLoop();
+      };
+    })();
+  </script>
+</body>
+</html>
